@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>So sánh STT</title>
+<link rel="icon" href="data:,">
+<style>
+  :root { --bg:#f6f7fb; --card:#fff; --text:#1c2033; --muted:#6b7190; --line:#e3e6f1; --accent:#5b5bf0; --good:#1fa463; --warn:#e8a317; --bad:#e0453a; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#12141f; --card:#1c1f2f; --text:#eceefa; --muted:#959bba; --line:#2b2f45; --accent:#8c8cff; } }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 system-ui, sans-serif; }
+  main { max-width:1100px; margin:0 auto; padding:24px 16px 56px; display:grid; gap:16px; }
+  h1 { font-size:22px; margin:0; } h2 { font-size:13px; margin:0 0 10px; color:var(--muted); text-transform:uppercase; letter-spacing:.08em; }
+  a { color:var(--accent); }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:18px; min-width:0; }
+  .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  select { padding:7px 10px; border-radius:10px; border:1px solid var(--line); background:var(--bg); color:var(--text); font:inherit; }
+  input[type=text] { flex:1; min-width:220px; padding:9px 12px; border-radius:10px; border:1px solid var(--line); background:var(--bg); color:var(--text); font:inherit; }
+  input[type=file] { max-width:100%; }
+  button { padding:9px 16px; border-radius:10px; border:1px solid var(--line); background:var(--card); color:var(--text); font:inherit; cursor:pointer; }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
+  button:disabled { opacity:.5; cursor:not-allowed; }
+  #rec.live { background:var(--bad); border-color:var(--bad); color:#fff; animation:pulse 1.2s infinite; }
+  @keyframes pulse { 0% { box-shadow:0 0 0 0 rgba(224,69,58,.5) } 100% { box-shadow:0 0 0 14px rgba(224,69,58,0) } }
+  .muted { color:var(--muted); font-size:13px; }
+  .err { color:var(--bad); }
+  audio { width:100%; margin-top:10px; }
+  .engines { display:flex; gap:8px; flex-wrap:wrap; }
+  .chip { display:flex; gap:8px; align-items:center; padding:8px 12px; border:1px solid var(--line); border-radius:10px; cursor:pointer; background:var(--bg); }
+  .chip.off { opacity:.55; cursor:not-allowed; }
+  .tag { font-size:11px; padding:1px 7px; border-radius:99px; background:var(--line); color:var(--muted); white-space:nowrap; }
+  .tag.warn { background:color-mix(in srgb, var(--warn) 22%, transparent); color:var(--text); }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(300px, 1fr)); gap:16px; }
+  .res h3 { margin:0; font-size:17px; } .res .spec { font-family:ui-monospace, monospace; font-size:12px; color:var(--muted); overflow-wrap:anywhere; }
+  .stats { display:flex; gap:14px; flex-wrap:wrap; margin:10px 0; font-size:13px; }
+  .stats b { font-size:20px; display:block; font-variant-numeric:tabular-nums; }
+  .text { font-size:19px; line-height:1.55; margin:6px 0 0; overflow-wrap:anywhere; }
+  .w { border-bottom:2px solid transparent; cursor:help; } .w.mid { border-color:var(--warn); } .w.low { border-color:var(--bad); background:color-mix(in srgb, var(--bad) 12%, transparent); }
+  .best { outline:2px solid var(--good); }
+  .legend { display:flex; gap:14px; flex-wrap:wrap; }
+  .legend span { border-bottom:2px solid; padding-bottom:1px; }
+  code { font-size:12px; background:var(--bg); padding:1px 5px; border-radius:6px; }
+</style>
+</head>
+<body>
+<main>
+  <div class="row" style="justify-content:space-between">
+    <div><h1>So sánh STT</h1><div class="muted">Một bản ghi, nhiều engine, đặt cạnh nhau.</div></div>
+    <a href="/" id="home">← Trang chấm phát âm</a>
+  </div>
+
+  <div class="card">
+    <h2>1. Audio</h2>
+    <div class="row">
+      <button id="rec">🎤 Ghi âm</button>
+      <span class="muted">hoặc</span>
+      <input type="file" id="file" accept="audio/*">
+    </div>
+    <audio id="player" controls hidden></audio>
+    <div class="muted" id="status" style="margin-top:8px"></div>
+  </div>
+
+  <div class="card">
+    <h2>2. Engine và ngôn ngữ</h2>
+    <div class="engines" id="engines"><span class="muted">Đang tải danh sách engine…</span></div>
+    <div class="row" style="margin-top:14px">
+      <label for="lang" class="muted">Ngôn ngữ gửi đi</label>
+      <select id="lang"><option value="auto">Tự nhận diện (auto)</option><option value="en">Tiếng Anh (en)</option><option value="vi">Tiếng Việt (vi)</option></select>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <input type="text" id="ref" placeholder="Câu bạn thật sự nói (không bắt buộc) — để tính WER cho từng engine">
+    </div>
+    <div class="row" style="margin-top:14px">
+      <button class="primary" id="run" disabled>Chạy so sánh</button>
+      <span class="muted">Các engine chạy lần lượt. Lần đầu mỗi engine phải tải và nạp model nên sẽ lâu.</span>
+    </div>
+  </div>
+
+  <div class="grid" id="results"></div>
+
+  <div class="muted legend" id="legend" hidden>
+    <span style="border-color:var(--warn)">độ tin cậy 50–80%</span>
+    <span style="border-color:var(--bad)">dưới 50%</span>
+    <span>Rê chuột lên từ để xem thời gian và độ tin cậy.</span>
+  </div>
+</main>
+
+<script>
+const KEY = new URLSearchParams(location.search).get('key')  // set when the server has API_KEY
+const withKey = (u) => KEY ? `${u}${u.includes('?') ? '&' : '?'}key=${encodeURIComponent(KEY)}` : u
+const $ = (id) => document.getElementById(id)
+$('home').href = withKey('/')
+const NOTES = { turbo: 'Đa ngôn ngữ', 'medium.en': 'Chỉ tiếng Anh', phowhisper: 'Chỉ tiếng Việt' }
+let blob = null, recorder = null, chunks = [], engines = []
+
+fetch('/engines').then(r => r.json()).then(list => {
+  engines = list
+  $('engines').replaceChildren(...list.map(e => {
+    const label = document.createElement('label')
+    label.className = 'chip' + (e.ready ? '' : ' off')
+    label.title = e.spec
+    const box = document.createElement('input')
+    box.type = 'checkbox'; box.value = e.id; box.checked = e.ready; box.disabled = !e.ready
+    const name = document.createElement('b'); name.textContent = e.id
+    const tag = document.createElement('span')
+    tag.className = 'tag' + (e.ready ? '' : ' warn')
+    tag.textContent = e.ready ? (NOTES[e.id] || (e.english_only ? 'Chỉ tiếng Anh' : '')) : 'Chưa có model — chạy scripts/convert_phowhisper.sh'
+    label.append(box, name, tag)
+    return label
+  }))
+}).catch(() => $('engines').innerHTML = '<span class="err">Không kết nối được server</span>')
+
+function setAudio(b, label) {
+  blob = b
+  $('player').src = URL.createObjectURL(b); $('player').hidden = false
+  $('run').disabled = false
+  $('status').textContent = `${label} · ${(b.size / 1024).toFixed(0)} KB · ${b.type || 'không rõ định dạng'}`
+}
+
+$('rec').onclick = async () => {
+  if (recorder && recorder.state === 'recording') return recorder.stop()
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+    recorder = new MediaRecorder(stream); chunks = []
+    recorder.ondataavailable = e => chunks.push(e.data)
+    recorder.onstop = () => {
+      stream.getTracks().forEach(t => t.stop())
+      $('rec').classList.remove('live'); $('rec').textContent = '🎤 Ghi âm'
+      setAudio(new Blob(chunks, { type: recorder.mimeType || 'audio/webm' }), 'Bản ghi')
+    }
+    recorder.start(); $('rec').classList.add('live'); $('rec').textContent = '■ Dừng'
+  } catch (e) { $('status').innerHTML = `<span class="err">Micro: ${e.message}</span>` }
+}
+$('file').onchange = e => e.target.files[0] && setAudio(e.target.files[0], e.target.files[0].name)
+
+// Same normalisation as the benchmark: lowercase, no punctuation (apostrophes kept), tone marks kept.
+const norm = (t) => t.normalize('NFC').toLowerCase().replace(/’/g, "'").replace(/[^\p{L}\p{N}'\s]/gu, ' ').split(/\s+/).filter(Boolean)
+function wer(ref, hyp) {
+  let prev = Array.from({ length: hyp.length + 1 }, (_, j) => j)
+  for (let i = 1; i <= ref.length; i++) {
+    const cur = [i]
+    for (let j = 1; j <= hyp.length; j++) cur.push(Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (ref[i - 1] !== hyp[j - 1])))
+    prev = cur
+  }
+  return ref.length ? prev[hyp.length] / ref.length : null
+}
+
+function card(e) {
+  const c = document.createElement('div'); c.className = 'card res'
+  c.innerHTML = `<div class="row" style="justify-content:space-between"><h3></h3><span class="tag"></span></div><div class="spec"></div>
+    <div class="stats"></div><div class="muted state">Đang chờ…</div><p class="text"></p>`
+  c.querySelector('h3').textContent = e.id
+  c.querySelector('.tag').textContent = NOTES[e.id] || ''
+  c.querySelector('.spec').textContent = e.spec
+  return c
+}
+
+function stat(label, value) {
+  const d = document.createElement('div'); d.className = 'muted'
+  const b = document.createElement('b'); b.style.color = 'var(--text)'; b.textContent = value
+  d.append(b, label); return d
+}
+
+function render(c, data, secs, ref) {
+  const w = ref.length ? wer(ref, norm(data.text)) : null
+  c.dataset.wer = w ?? ''
+  c.querySelector('.stats').replaceChildren(
+    stat('thời gian', `${secs.toFixed(1)} s`),
+    stat('ngôn ngữ', data.language + (data.language_probability < 1 ? ` ${Math.round(data.language_probability * 100)}%` : '')),
+    stat('độ dài audio', `${data.duration} s`),
+    ...(w === null ? [] : [stat('WER', `${Math.round(w * 100)}%`)]),
+  )
+  c.querySelector('.state').textContent = ''
+  const p = c.querySelector('.text')
+  if (!data.words.length) { p.textContent = data.text || '(không nghe thấy gì)'; return }
+  p.replaceChildren(...data.words.flatMap(x => {
+    const s = document.createElement('span')
+    const prob = x.probability ?? 1
+    s.className = 'w' + (prob < 0.5 ? ' low' : prob < 0.8 ? ' mid' : '')
+    s.title = `${x.start.toFixed(2)}–${x.end.toFixed(2)} s · ${Math.round(prob * 100)}%`
+    s.textContent = x.word
+    return [s, ' ']
+  }))
+}
+
+$('run').onclick = async () => {
+  const picked = engines.filter(e => document.querySelector(`#engines input[value="${CSS.escape(e.id)}"]`)?.checked)
+  if (!picked.length) return $('status').innerHTML = '<span class="err">Chọn ít nhất một engine.</span>'
+  const lang = $('lang').value, ref = norm($('ref').value)
+  const cards = picked.map(card)
+  $('results').replaceChildren(...cards); $('legend').hidden = false
+  $('run').disabled = true
+  for (const [i, e] of picked.entries()) {
+    const c = cards[i]
+    c.querySelector('.state').textContent = 'Đang chạy…'
+    const t0 = performance.now()
+    try {
+      const sent = e.english_only ? 'en' : lang  // an English-only model cannot detect or do Vietnamese
+      const r = await fetch(withKey(`/stt?engine=${encodeURIComponent(e.id)}&language=${sent}`), { method: 'POST', headers: { 'Content-Type': blob.type || 'audio/webm' }, body: blob })
+      const data = await r.json()
+      if (!r.ok) throw new Error(typeof data.detail === 'string' ? data.detail : JSON.stringify(data.detail))
+      render(c, data, (performance.now() - t0) / 1000, ref)
+    } catch (err) {
+      c.querySelector('.state').innerHTML = ''
+      const s = document.createElement('span'); s.className = 'err'; s.textContent = err.message
+      c.querySelector('.state').append(s)
+    }
+  }
+  const scored = cards.filter(c => c.dataset.wer !== '' && c.dataset.wer !== undefined)
+  if (scored.length > 1) scored.reduce((a, b) => +b.dataset.wer < +a.dataset.wer ? b : a).classList.add('best')
+  $('run').disabled = false
+}
+</script>
+</body>
+</html>

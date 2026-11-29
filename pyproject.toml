@@ -1,0 +1,39 @@
+[project]
+name = "audio-engine"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = [
+    "av>=11,<16",
+    "fastapi>=0.162.0",
+    "faster-whisper>=1.2.1",
+    "python-multipart>=0.0.32",
+    "uvicorn[standard]>=0.54.0",
+]
+
+[project.optional-dependencies]
+# Qwen3-ASR engine (STT_BACKEND / STT_ROUTES = qwen3). Pins its own transformers version.
+qwen = ["qwen-asr>=0.0.6", "torch>=2.6"]
+# Phoneme check for /assess (PHONEME_SCORING=1). Also needs the espeak-ng program.
+phoneme = ["transformers>=4.45", "torch>=2.6", "huggingface-hub"]
+# Gradio comparison page (python -m audio_engine.gradio_app), e.g. on Kaggle with a share link.
+ui = ["gradio>=5"]
+
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["audio_engine*"]
+
+[tool.setuptools.package-data]
+audio_engine = ["static/*"]
+
+[dependency-groups]
+dev = [
+    "httpx>=0.28.1",
+    "pytest>=9.1.1",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

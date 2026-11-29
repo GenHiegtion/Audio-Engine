@@ -1,0 +1,360 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Audio Engine tester</title>
+<link rel="icon" href="data:,">
+<style>
+  :root { --bg:#f6f7fb; --card:#fff; --text:#1c2033; --muted:#6b7190; --line:#e3e6f1; --accent:#5b5bf0; --good:#1fa463; --warn:#e8a317; --bad:#e0453a; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#12141f; --card:#1c1f2f; --text:#eceefa; --muted:#959bba; --line:#2b2f45; --accent:#8c8cff; } }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 system-ui, sans-serif; }
+  main { max-width:760px; margin:0 auto; padding:24px 16px 56px; display:grid; gap:16px; }
+  h1 { font-size:22px; margin:0; } h2 { font-size:13px; margin:0 0 10px; color:var(--muted); text-transform:uppercase; letter-spacing:.08em; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:18px; }
+  .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  select { padding:7px 10px; border-radius:10px; border:1px solid var(--line); background:var(--bg); color:var(--text); font:inherit; }
+  select:disabled { opacity:.5; }
+  input[type=text] { flex:1; min-width:220px; padding:9px 12px; border-radius:10px; border:1px solid var(--line); background:var(--bg); color:var(--text); font:inherit; }
+  button { padding:9px 16px; border-radius:10px; border:1px solid var(--line); background:var(--card); color:var(--text); font:inherit; cursor:pointer; }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
+  button:disabled { opacity:.5; cursor:not-allowed; }
+  #rec.live { background:var(--bad); border-color:var(--bad); color:#fff; animation:pulse 1.2s infinite; }
+  @keyframes pulse { 0% { box-shadow:0 0 0 0 rgba(224,69,58,.5) } 100% { box-shadow:0 0 0 14px rgba(224,69,58,0) } }
+  .muted { color:var(--muted); font-size:13px; }
+  .sentence { font-size:24px; line-height:1.4; margin:0 0 12px; }
+  .ok { color:var(--good); } .bad { color:var(--bad); text-decoration:underline wavy; cursor:help; }
+  .score { display:flex; align-items:center; gap:16px; margin:8px 0 12px; }
+  .ring { width:76px; height:76px; border-radius:50%; display:grid; place-items:center; flex:none; }
+  .ring b { width:58px; height:58px; border-radius:50%; background:var(--card); display:grid; place-items:center; font-size:22px; }
+  table { width:100%; border-collapse:collapse; font-size:14px; } th { text-align:left; color:var(--muted); font-weight:500; font-size:12px; } td, th { padding:4px 8px 4px 0; border-bottom:1px solid var(--line); }
+  .bar { height:6px; border-radius:3px; background:var(--line); width:90px; overflow:hidden; } .bar i { display:block; height:100%; background:var(--accent); }
+  .err { color:var(--bad); } #out[hidden] { display:none; }
+  audio { width:100%; margin-top:10px; }
+  #live.on { background:var(--bad); border-color:var(--bad); color:#fff; animation:pulse 1.2s infinite; }
+  #liveCols { display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:12px; margin-top:12px; }
+  .engines { display:flex; gap:8px; flex-wrap:wrap; }
+  .chip { display:flex; gap:6px; align-items:center; padding:7px 11px; border:1px solid var(--line); border-radius:10px; cursor:pointer; background:var(--bg); font-size:14px; }
+  .chip .tag { font-size:11px; color:var(--muted); }
+  .col[hidden] { display:none; }
+  .col { border:1px solid var(--line); border-radius:12px; padding:12px; min-width:0; }
+  .col h3 { margin:0; font-size:15px; } .col .muted { min-height:18px; }
+  .col .text { font-size:18px; line-height:1.5; margin:8px 0 0; overflow-wrap:anywhere; }
+  .col .final { display:block; } .col .pending { color:var(--muted); font-style:italic; }
+  textarea { width:100%; min-height:90px; padding:9px 12px; border-radius:10px; border:1px solid var(--line); background:var(--bg); color:var(--text); font:13px/1.45 ui-monospace, monospace; resize:vertical; }
+  #chatLog { display:grid; gap:8px; margin-top:12px; }
+  .msg { padding:8px 12px; border-radius:12px; max-width:85%; white-space:pre-wrap; overflow-wrap:anywhere; }
+  .msg.user { justify-self:end; background:color-mix(in srgb, var(--accent) 16%, transparent); }
+  .msg.model { justify-self:start; background:var(--bg); border:1px solid var(--line); }
+  .msg small { display:block; color:var(--muted); font-size:11px; margin-top:2px; }
+</style>
+</head>
+<body>
+<main>
+  <div class="row" style="justify-content:space-between"><div><h1>Audio Engine tester</h1><div class="muted" id="model">Checking the server…</div></div><a href="/compare" id="cmpLink" style="color:var(--accent)">Compare engines →</a></div>
+
+  <div class="card">
+    <h2>1. Target sentence (optional)</h2>
+    <div class="row">
+      <input type="text" id="target" list="samples" value="I would like a cup of coffee, please." placeholder="Leave empty for plain transcription">
+      <datalist id="samples">
+        <option value="I would like a cup of coffee, please.">
+        <option value="Thirty three thieves thought they thrilled the throne.">
+        <option value="The weather is particularly lovely this Thursday.">
+        <option value="I am passionate about solving problems with my team.">
+      </datalist>
+    </div>
+    <div class="muted" style="margin-top:6px">With a sentence you get a pronunciation score (English only). Without one you just get the transcript.</div>
+    <div class="row" style="margin-top:10px">
+      <label for="lang" class="muted">Transcript language</label>
+      <select id="lang"><option value="en">English</option><option value="vi">Vietnamese</option><option value="auto">Auto-detect</option></select>
+      <span class="muted" id="langNote"></span>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>2. Give it audio</h2>
+    <div class="row">
+      <button id="rec">🎤 Record</button>
+      <span class="muted">or</span>
+      <input type="file" id="file" accept="audio/*">
+      <button class="primary" id="send" disabled>Analyse</button>
+    </div>
+    <audio id="player" controls hidden></audio>
+    <div class="muted" id="status" style="margin-top:8px"></div>
+  </div>
+
+  <div class="card">
+    <h2>Or talk live</h2>
+    <div class="row">
+      <button id="live">🔴 Live</button>
+      <div class="engines" id="liveEngines"><span class="muted">Loading engines…</span></div>
+    </div>
+    <div class="muted" style="margin-top:6px">Text appears while you speak, in the language picked above (English-only engines always get English). Grey text may still change; a pause ends the sentence.</div>
+    <div class="muted" id="liveStatus" style="margin-top:8px"></div>
+    <div id="liveCols"></div>
+  </div>
+
+  <div class="card">
+    <h2>LLM (Gemini)</h2>
+    <div class="muted" id="llmState">Checking…</div>
+    <div class="row" style="margin-top:10px">
+      <label class="muted" for="llmModel">Model</label>
+      <select id="llmModel"></select>
+    </div>
+    <label class="muted" for="system" style="display:block;margin-top:10px">System prompt</label>
+    <textarea id="system" spellcheck="false"></textarea>
+    <div class="row" style="margin-top:8px">
+      <label class="muted"><input type="checkbox" id="autoLlm" checked> Send each finished Live sentence (first engine column) to the LLM</label>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <input type="text" id="llmMsg" placeholder="Or type a message…">
+      <button class="primary" id="llmSend">Send</button>
+      <button id="llmReset" title="Forget the conversation">Reset</button>
+    </div>
+    <div id="chatLog"></div>
+  </div>
+
+  <div class="card" id="out" hidden>
+    <h2>Result</h2>
+    <div id="assess" hidden>
+      <div class="score"><div class="ring" id="ring"><b id="scoreNum"></b></div><div><div id="summary" style="font-weight:600"></div><div class="muted" id="heard"></div></div></div>
+      <p class="sentence" id="sentence"></p>
+      <div class="muted" id="extra"></div>
+    </div>
+    <div id="plain" hidden><p class="sentence" id="plainText"></p><div class="muted" id="plainLang"></div></div>
+    <h2 style="margin-top:16px">Words (timing and Whisper confidence)</h2>
+    <table><thead><tr><th>Word</th><th>Start</th><th>End</th><th>Confidence</th></tr></thead><tbody id="rows"></tbody></table>
+    <details style="margin-top:12px"><summary class="muted">Raw JSON</summary><pre id="raw" style="overflow:auto;font-size:12px"></pre></details>
+  </div>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id)
+let blob = null, recorder = null, chunks = []
+// When the server has API_KEY set, open this page as /?key=<key>; the key is sent with every request.
+const KEY = new URLSearchParams(location.search).get('key')
+const withKey = (u) => KEY ? `${u}${u.includes('?') ? '&' : '?'}key=${encodeURIComponent(KEY)}` : u
+
+fetch('/health').then(r => r.json()).then(h => {
+  const e = h.engines || { en: h.model }
+  $('model').textContent = `STT: en → ${e.en}${e.vi && e.vi !== e.en ? `, vi → ${e.vi}` : ''}${h.multilingual ? '' : ' (English only)'}${h.phoneme_scoring ? ' · phoneme check on' : ''}`
+  if (!h.multilingual) {
+    for (const o of $('lang').options) if (o.value !== 'en') o.disabled = true
+    $('langNote').textContent = 'Set WHISPER_MODEL=small (or larger) to enable Vietnamese and auto-detect.'
+  }
+}).catch(() => $('model').textContent = 'Server not reachable')
+const syncLang = () => { $('lang').disabled = !!$('target').value.trim(); }
+$('target').oninput = syncLang; syncLang()
+
+function setAudio(b, label) {
+  blob = b
+  $('player').src = URL.createObjectURL(b); $('player').hidden = false
+  $('send').disabled = false
+  $('status').textContent = `${label} · ${(b.size / 1024).toFixed(0)} KB · ${b.type || 'unknown type'}`
+}
+
+$('rec').onclick = async () => {
+  if (recorder && recorder.state === 'recording') return recorder.stop()
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+    recorder = new MediaRecorder(stream); chunks = []
+    recorder.ondataavailable = e => chunks.push(e.data)
+    recorder.onstop = () => {
+      stream.getTracks().forEach(t => t.stop())
+      $('rec').classList.remove('live'); $('rec').textContent = '🎤 Record'
+      setAudio(new Blob(chunks, { type: recorder.mimeType || 'audio/webm' }), 'Recorded')
+    }
+    recorder.start(); $('rec').classList.add('live'); $('rec').textContent = '■ Stop'
+  } catch (e) { $('status').innerHTML = `<span class="err">Microphone: ${e.message}</span>` }
+}
+$('file').onchange = e => e.target.files[0] && setAudio(e.target.files[0], e.target.files[0].name)
+
+function row(w) {
+  const tr = document.createElement('tr')
+  const pct = Math.round(w.probability * 100)
+  for (const v of [w.word, w.start.toFixed(2) + ' s', w.end.toFixed(2) + ' s']) { const td = document.createElement('td'); td.textContent = v; tr.append(td) }
+  const td = document.createElement('td'); td.innerHTML = `<div class="row" style="gap:8px"><div class="bar"><i style="width:${pct}%"></i></div><span>${pct}%</span></div>`; tr.append(td)
+  return tr
+}
+
+$('send').onclick = async () => {
+  const target = $('target').value.trim()
+  $('send').disabled = true; $('status').textContent = 'Analysing… (the first run loads the model)'
+  const t0 = performance.now()
+  try {
+    const url = target ? `/assess?target=${encodeURIComponent(target)}` : `/stt?language=${$('lang').value}`
+    const r = await fetch(withKey(url), { method: 'POST', headers: { 'Content-Type': blob.type || 'audio/webm' }, body: blob })
+    const data = await r.json()
+    if (!r.ok) throw new Error(typeof data.detail === 'string' ? data.detail : JSON.stringify(data.detail))
+    show(data, !!target)
+    $('status').textContent = `Done in ${((performance.now() - t0) / 1000).toFixed(1)} s`
+  } catch (e) { $('status').innerHTML = `<span class="err">${e.message}</span>` }
+  $('send').disabled = false
+}
+
+async function show(data, assessed) {
+  $('out').hidden = false; $('raw').textContent = JSON.stringify(data, null, 2)
+  $('assess').hidden = !assessed; $('plain').hidden = assessed
+  if (assessed) {
+    const c = data.score >= 85 ? 'var(--good)' : data.score >= 60 ? 'var(--warn)' : 'var(--bad)'
+    $('ring').style.background = `conic-gradient(${c} ${data.score * 3.6}deg, var(--line) 0)`
+    $('scoreNum').textContent = data.score; $('summary').textContent = data.summary
+    $('heard').textContent = `Heard: “${data.transcript}”`
+    $('sentence').replaceChildren(...data.words.map(w => { const s = document.createElement('span'); s.className = w.ok ? 'ok' : 'bad'; s.title = w.tip + (w.phonemes ? ` /${w.phonemes.expected}/ → /${w.phonemes.heard}/` : ''); s.textContent = w.word + ' '; return s }))
+    $('extra').textContent = data.extra.length ? `Extra words you said: ${data.extra.join(', ')}` : ''
+    $('rows').replaceChildren(...data.heard_words.map(row))
+  } else {
+    $('plainText').textContent = data.text || '(nothing heard)'
+    $('plainLang').textContent = `Language: ${data.language}${data.language_probability < 1 ? ` (${Math.round(data.language_probability * 100)}% sure)` : ''}`
+    $('rows').replaceChildren(...data.words.map(row))
+  }
+}
+
+// ---- LLM: transcripts -> /chat (Gemini) with a system prompt; the Gemini credential stays on the server ----
+let chatHistory = [], llmSource = null
+fetch('/chat/config').then(r => r.json()).then(c => {
+  $('system').value = c.system
+  $('llmModel').replaceChildren(...(c.models || [c.model]).map(m => { const o = document.createElement('option'); o.value = o.textContent = m; return o }))
+  $('llmModel').value = c.model
+  $('llmState').textContent = c.ready ? 'Pick a model and edit the system prompt; both are sent with every message.'
+    : 'No Gemini API key on the server: add GEMINI_API_KEY (on Colab: the Secrets panel), then restart the server.'
+}).catch(() => $('llmState').textContent = 'Server not reachable')
+
+function bubble(role, text, note) {
+  const d = document.createElement('div'); d.className = `msg ${role}`; d.textContent = text
+  if (note) { const s = document.createElement('small'); s.textContent = note; d.append(s) }
+  $('chatLog').append(d); return d
+}
+
+async function askLLM(message) {
+  message = message.trim(); if (!message) return
+  bubble('user', message)
+  const wait = bubble('model', '…')
+  try {
+    const r = await fetch(withKey('/chat'), { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message, history: chatHistory, system: $('system').value, model: $('llmModel').value || null }) })
+    const data = await r.json()
+    if (!r.ok) throw new Error(typeof data.detail === 'string' ? data.detail : JSON.stringify(data.detail))
+    wait.textContent = data.reply
+    const s = document.createElement('small'); s.textContent = `${data.model} · ${data.seconds} s`; wait.append(s)
+    chatHistory.push({ role: 'user', text: message }, { role: 'model', text: data.reply })
+    chatHistory = chatHistory.slice(-40)
+  } catch (err) { wait.textContent = ''; const s = document.createElement('span'); s.className = 'err'; s.textContent = err.message; wait.append(s) }
+}
+$('llmSend').onclick = () => { askLLM($('llmMsg').value); $('llmMsg').value = '' }
+$('llmMsg').onkeydown = (ev) => { if (ev.code === 'Enter' || ev.code === 'NumpadEnter') $('llmSend').click() }
+$('llmReset').onclick = () => { chatHistory = []; $('chatLog').replaceChildren() }
+
+// ---- live: microphone -> 16 kHz 16-bit PCM over WebSockets (one per engine) -> partial and final text ----
+const NOTES = { turbo: 'multilingual', 'medium.en': 'English only', phowhisper: 'Vietnamese only' }
+let engines = [], live = null
+$('cmpLink').href = withKey('/compare')
+// One chip per engine. Before Live: ticked engines are streamed. During Live: untick to hide a column, tick to show it
+// again (the engine keeps running, so no text is lost).
+const columns = {}
+fetch('/engines').then(r => r.json()).then(list => {
+  engines = list.filter(e => e.ready)
+  $('liveEngines').replaceChildren(...engines.map(e => {
+    const label = document.createElement('label'); label.className = 'chip'; label.title = e.spec
+    const box = document.createElement('input'); box.type = 'checkbox'; box.value = e.id; box.checked = true
+    box.onchange = () => { if (columns[e.id]) columns[e.id].hidden = !box.checked }
+    const name = document.createElement('b'); name.textContent = e.id
+    const tag = document.createElement('span'); tag.className = 'tag'; tag.textContent = NOTES[e.id] || ''
+    label.append(box, name, tag); return label
+  }))
+}).catch(() => $('liveEngines').textContent = '')
+
+$('live').onclick = () => live ? live.stop() : startLive().catch(e => { $('liveStatus').innerHTML = `<span class="err">${e.message}</span>`; live && live.cleanup() })
+
+function openStream(engine, lang) {
+  const proto = location.protocol === 'https:' ? 'wss' : 'ws'
+  const q = `language=${engine && engine.english_only ? 'en' : lang}${engine ? `&engine=${encodeURIComponent(engine.id)}` : ''}`
+  const ws = new WebSocket(withKey(`${proto}://${location.host}/stt/stream?${q}`))
+  ws.binaryType = 'arraybuffer'
+
+  const col = document.createElement('div'); col.className = 'col'
+  const h = document.createElement('h3'); h.textContent = engine ? engine.id : 'default'
+  const status = document.createElement('div'); status.className = 'muted'; status.textContent = 'Connecting…'
+  const text = document.createElement('p'); text.className = 'text'
+  const partial = document.createElement('span'); text.append(partial)
+  col.append(h, status, text); $('liveCols').append(col)
+  if (engine) columns[engine.id] = col
+
+  let started = 0, firstText = 0, finals = 0
+  const st = { ws, open: true }
+  ws.onmessage = (e) => {
+    const m = JSON.parse(e.data)
+    if (m.type === 'ready') { started = performance.now(); status.textContent = `Listening · ${m.language}` }
+    else if (m.type === 'partial') {
+      if (!firstText && m.text) { firstText = performance.now() - started; status.textContent = `first text after ${(firstText / 1000).toFixed(1)} s` }
+      const c = document.createElement('span'); c.textContent = m.committed ? m.committed + ' ' : ''
+      const p = document.createElement('span'); p.className = 'pending'; p.textContent = m.pending
+      partial.replaceChildren(c, p)
+    }
+    else if (m.type === 'final') {
+      const f = document.createElement('span'); f.className = 'final'; f.textContent = m.text
+      f.title = `${m.start.toFixed(1)}-${m.end.toFixed(1)} s · ${m.language}`
+      text.insertBefore(f, partial); partial.replaceChildren(); finals++
+      if (llmSource === st && $('autoLlm').checked) askLLM(m.text)
+    }
+    else if (m.type === 'error') { status.innerHTML = ''; const s = document.createElement('span'); s.className = 'err'; s.textContent = m.message; status.append(s) }
+    else if (m.type === 'done') status.textContent = `Done · ${finals} sentence(s)${firstText ? ` · first text after ${(firstText / 1000).toFixed(1)} s` : ''}`
+  }
+  ws.onclose = (e) => {
+    st.open = false
+    if (e.code === 1008) status.innerHTML = '<span class="err">Wrong or missing API key: open this page as /?key=…</span>'
+    live && live.closed()
+  }
+  st.send = (buf) => ws.readyState === 1 && ws.send(buf)
+  st.end = () => ws.readyState === 1 && ws.send(JSON.stringify({ type: 'end' }))
+  return st
+}
+
+async function startLive() {
+  const lang = $('lang').value
+  const ticked = new Set([...document.querySelectorAll('#liveEngines input:checked')].map(b => b.value))
+  const picked = engines.length ? engines.filter(e => ticked.has(e.id)) : [null]  // no engine list: the default engine
+  if (!picked.length) throw new Error('Tick at least one engine.')
+  $('liveCols').replaceChildren()
+  for (const k in columns) delete columns[k]
+  const mic = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } })
+  const ctx = new AudioContext()
+  const code = "class P extends AudioWorkletProcessor { process(i) { if (i[0] && i[0][0]) this.port.postMessage(i[0][0].slice(0)); return true } }; registerProcessor('pcm', P)"
+  await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([code], { type: 'text/javascript' })))
+  const node = new AudioWorkletNode(ctx, 'pcm')
+  ctx.createMediaStreamSource(mic).connect(node); node.connect(ctx.destination)  // the node outputs silence
+  const streams = picked.map(e => openStream(e, lang))
+  llmSource = streams[0]  // its finished sentences go to the LLM (kept after Stop, so the last sentence still goes)
+
+  const ratio = ctx.sampleRate / 16000
+  let rest = new Float32Array(0), pos = 0, out = []
+  const send = () => {
+    if (!out.length) return
+    const pcm = new Int16Array(out.length)
+    out.forEach((v, i) => pcm[i] = Math.max(-1, Math.min(1, v)) * 32767)
+    streams.forEach(s => s.send(pcm.buffer)); out = []
+  }
+  node.port.onmessage = (e) => {  // resample to 16 kHz by linear interpolation
+    const x = new Float32Array(rest.length + e.data.length); x.set(rest); x.set(e.data, rest.length)
+    while (pos + 1 < x.length) { const i = Math.floor(pos), f = pos - i; out.push(x[i] * (1 - f) + x[i + 1] * f); pos += ratio }
+    const used = Math.floor(pos); rest = x.slice(used); pos -= used
+    if (out.length >= 3200) send()  // 200 ms per frame
+  }
+
+  const cleanup = () => {
+    mic.getTracks().forEach(t => t.stop()); ctx.close().catch(() => {})
+    $('live').classList.remove('on'); $('live').textContent = '🔴 Live'; live = null
+  }
+  live = {
+    cleanup,
+    closed() { if (!streams.some(s => s.open)) cleanup() },  // every engine gave up: release the microphone
+    stop() { send(); streams.forEach(s => s.end()); $('liveStatus').textContent = 'Finishing…'; cleanup() },
+  }
+  $('live').classList.add('on'); $('live').textContent = '■ Stop'
+  $('liveStatus').textContent = `Streaming to ${picked.length} engine(s). Speak now.`
+}
+</script>
+</body>
+</html>
