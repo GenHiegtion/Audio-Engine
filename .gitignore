@@ -1,0 +1,13 @@
+.venv
+__pycache__
+*.pyc
+.pytest_cache
+.env
+*.wav
+*.webm
+*.aiff
+eval/smoke/
+bench-results/
+*.egg-info
+models/
+.DS_Store
