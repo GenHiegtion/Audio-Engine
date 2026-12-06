@@ -98,6 +98,18 @@ Set `API_KEY` to require a key on `/stt`, `/assess`, `/chat` and `/stt/stream`: 
 
 `POST /chat` sends a transcript to Gemini with a system prompt: `{"message", "history": [{"role": "user"|"model", "text"}], "system"}` → `{"reply", "model", "seconds"}`. It needs `GEMINI_API_KEY` (never returned to clients); `GEMINI_MODEL` and `LLM_SYSTEM_PROMPT` change the model and the default prompt, and the test page can edit the prompt per message.
 
+## Modal ops console
+
+[modal_console.py](modal_console.py) deploys a small CPU app next to the GPU app from [modal_app.py](modal_app.py). It is a password-protected page that keeps the T4 warm for a chosen time and turns it off when that time ends, even with the page closed: a schedule checks every 5 minutes. It also shows the containers running now, requests and cold starts over 1 h, 24 h or 7 days, the billed cost of this month, and a log of who did what. It changes the GPU app's autoscaler at runtime and never redeploys it, so the next `modal deploy modal_app.py` restores the values in that file.
+
+```bash
+cp .env.console.example .env.console      # set CONSOLE_PASSWORD (12+ characters) and AUDIO_ENGINE_URL
+modal secret create audio-engine-console --from-dotenv .env.console --force
+modal deploy modal_console.py            # prints the console URL
+```
+
+The console starts at most one GPU, because `modal_app.py` runs one container on purpose. Set `MAX_GPUS` (up to 3) in the secret to allow more. Each `/stt/stream` session counts as a single request that lasts the whole session, so streams pull up the "Request time" figure. The code is in [audio_console/](audio_console/) and needs no Modal SDK to test (`uv run pytest tests/console`).
+
 ## Colab
 
 [colab/api_server.ipynb](colab/api_server.ipynb) runs the API with streaming on a free T4 behind a public Cloudflare URL, with a generated API key and the Gemini key from Colab Secrets. The notebook carries the code itself; after changing the code, rebuild it with `python scripts/build_colab_notebook.py` and upload it again.
